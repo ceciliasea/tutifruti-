@@ -1,0 +1,17 @@
+{
+  "name": "tutifruti",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tutti Frutti multijugador sobre Cloudflare Workers + Durable Objects",
+  "scripts": {
+    "build": "node scripts/build-dict.mjs",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
+    "test": "npm run build && node test/validate.test.mjs"
+  },
+  "devDependencies": {
+    "an-array-of-spanish-words": "^2.0.0",
+    "wrangler": "^4.50.0"
+  }
+}

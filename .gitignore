@@ -1,0 +1,5 @@
+node_modules/
+.wrangler/
+.dev.vars
+# Generado por `npm run build` a partir de an-array-of-spanish-words
+public/data/palabras.txt
