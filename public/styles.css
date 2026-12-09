@@ -218,11 +218,16 @@ input.code-input { text-transform: uppercase; letter-spacing: 6px; text-align: c
 /* revisión */
 .review-cat h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .ans {
-  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'who status' 'word votes';
+  align-items: center; gap: 4px 10px; padding: 10px 12px;
   border-radius: 14px; background: #fff; border: 1px solid var(--rosa-medio); margin-bottom: 8px;
 }
-.ans .who { font-size: 0.82rem; color: var(--texto-suave); width: 76px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ans .word { flex: 1; font-weight: 700; word-break: break-word; }
+.ans .who { grid-area: who; font-size: 0.82rem; color: var(--texto-suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ans .status { grid-area: status; justify-self: end; }
+.ans .word { grid-area: word; font-weight: 700; font-size: 1.1rem; min-width: 0; overflow-wrap: anywhere; }
+.ans .votes { grid-area: votes; justify-self: end; }
 .ans.invalid .word { text-decoration: line-through; color: #b08a97; }
 .ans .empty { color: #c9a3b1; font-weight: 500; font-style: italic; }
 .status { font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
@@ -274,5 +279,4 @@ table.scores th { color: var(--bordo); font-family: var(--titulo); font-size: 0.
   h1 { font-size: 2.1rem; }
   .cat-row select { width: 112px; }
   .settings-grid { grid-template-columns: 1fr; }
-  .ans .who { width: 60px; }
 }

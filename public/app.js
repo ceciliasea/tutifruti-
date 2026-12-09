@@ -164,7 +164,30 @@ function onServer(msg) {
     send({ type: 'answers', answers: ui.answers });
   }
   if (msg.phase !== 'lobby' && msg.phase !== 'final') ui.draft = null;
+
+  // Durante la ronda no redibujamos los campos (eso hacía "saltar" el texto):
+  // solo actualizamos el progreso de los demás.
+  if (
+    prev && msg.phase === 'playing' && prev.phase === 'playing' && prev.round === msg.round &&
+    document.getElementById('ans-0') && ui.connected
+  ) {
+    updateProgress();
+    return;
+  }
   render();
+}
+
+function updateProgress() {
+  const el = document.getElementById('progress');
+  if (el) el.innerHTML = progressHTML();
+}
+
+function progressHTML() {
+  const s = ui.state;
+  return s.players
+    .filter((p) => p.id !== s.me)
+    .map((p) => `<span class="tag">${esc(p.name)}: ${p.filled}/${s.categories.length}</span>`)
+    .join('');
 }
 
 // ---------------------------------------------------------------------------
@@ -408,10 +431,6 @@ function playView() {
       </div>`;
     })
     .join('');
-  const others = s.players
-    .filter((p) => p.id !== s.me)
-    .map((p) => `<span class="tag">${esc(p.name)}: ${p.filled}/${s.categories.length}</span>`)
-    .join('');
   const overlay = stopping
     ? `<div class="overlay"><div><div class="big-text">¡Basta!</div><div class="small-text">${
         s.stoppedBy ? (s.stoppedBy === s.me ? 'Cantaste ¡Basta!' : `Lo cantó ${esc(playerName(s.stoppedBy))}`) : 'Se terminó el tiempo'
@@ -423,7 +442,7 @@ function playView() {
       <div><div style="font-weight:700">${roundLabel()}</div><div class="muted" style="font-size:.9rem">Todo con ${esc(s.letter)}</div></div>
       <div class="timer" id="timer">${s.deadline ? fmtTime(s.deadline - t) : ''}</div>
     </div>
-    <div class="progress">${others}</div>
+    <div class="progress" id="progress">${progressHTML()}</div>
     <div class="card">${rows}</div>
     <div class="basta"><button class="big" data-act="basta" id="basta-btn" ${filledAll && !stopping ? '' : 'disabled'}>¡Basta!</button></div>
     ${overlay}`;

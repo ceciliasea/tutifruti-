@@ -466,12 +466,13 @@ export class Room extends DurableObject {
       case 'answers': {
         if (s.phase !== 'playing' && s.phase !== 'stopping') return;
         if (!Array.isArray(msg.answers)) return;
+        const filledBefore = (s.answers[pid] || []).filter((a) => norm(a)).length;
         s.answers[pid] = s.roundCategories.map((_, i) => String(msg.answers[i] || '').slice(0, 60));
-        if (s.phase === 'stopping') {
-          await this.save();
-          return; // no hace falta avisar a nadie
-        }
-        break;
+        const filledAfter = s.answers[pid].filter((a) => norm(a)).length;
+        await this.save();
+        // solo avisamos a los demás si cambió cuántas categorías completó
+        if (s.phase === 'playing' && filledBefore !== filledAfter) this.broadcast();
+        return;
       }
 
       case 'basta': {
