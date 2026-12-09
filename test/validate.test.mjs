@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { checkAnswer, norm } from '../src/validate.js';
 
-const dict = readFileSync(new URL('../public/data/palabras.txt', import.meta.url), 'utf8').split('\n');
+const load = (f) => readFileSync(new URL(`../public/data/${f}`, import.meta.url), 'utf8').split('\n');
+const lists = { diccionario: load('palabras.txt'), nombres: load('nombres.txt'), lugares: load('lugares.txt') };
 const cases = [
   ['Perro', 'P', 'diccionario', 'ok'],
   ['Ñandú', 'Ñ', 'diccionario', 'ok'],
@@ -24,11 +25,24 @@ const cases = [
   ['buenos aires', 'B', 'lugares', 'ok'],
   ['Ushuaia', 'U', 'lugares', 'ok'],
   ['Nike', 'N', 'libre', 'libre'],
+  ['Ontario', 'O', 'lugares', 'ok'],
+  ['Texas', 'T', 'lugares', 'ok'],
+  ['Berazategui', 'B', 'lugares', 'ok'],
+  ['Bariloche', 'B', 'lugares', 'ok'],
+  ['Nueva York', 'N', 'lugares', 'ok'],
+  ['New York', 'N', 'lugares', 'ok'],
+  ['Tokio', 'T', 'lugares', 'ok'],
+  ['Ciudad de Mendoza', 'C', 'lugares', 'ok'],
+  ['Kentucky', 'K', 'lugares', 'ok'],
+  ['Qwertyland', 'Q', 'lugares', 'dudosa'],
+  ['Thiago', 'T', 'nombres', 'ok'],
+  ['María José', 'M', 'nombres', 'ok'],
+  ['Valentino', 'V', 'nombres', 'ok'],
   ['Óscar', 'O', 'nombres', 'ok'],
 ];
 let fail = 0;
 for (const [w, l, c, exp] of cases) {
-  const got = checkAnswer(w, l, c, dict);
+  const got = checkAnswer(w, l, c, lists);
   if (got !== exp) { fail++; console.log(`✗ ${w} (${l}, ${c}): ${got}, se esperaba ${exp}`); }
 }
 assert.equal(norm('  Ñandú-Guazú! '), 'ñandu guazu');

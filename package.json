@@ -11,7 +11,11 @@
     "test": "npm run build && node test/validate.test.mjs"
   },
   "devDependencies": {
+    "all-the-cities": "^3.1.0",
     "an-array-of-spanish-words": "^2.0.0",
+    "country-region-data": "^4.1.0",
+    "human-names": "^1.0.13",
+    "i18n-iso-countries": "^7.14.0",
     "wrangler": "^4.50.0"
   }
 }

@@ -1,4 +1,5 @@
 // Tutti Frutti — cliente
+import { celebrate, miniCelebrate, burst } from './fiesta.js';
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
 
@@ -175,6 +176,22 @@ function onServer(msg) {
     return;
   }
   render();
+  if (prev && prev.phase !== msg.phase && msg.phase !== 'stopping') scrollTo({ top: 0, behavior: 'instant' });
+
+  // 🎉 festejos
+  const partyKey = `${msg.code}:${msg.round}:${msg.phase}`;
+  if (ui.partyKey !== partyKey) {
+    ui.partyKey = partyKey;
+    if (msg.phase === 'final' && msg.players.some((p) => p.score > 0)) {
+      const top = Math.max(...msg.players.map((p) => p.score));
+      const winner = msg.players.find((p) => p.id === msg.me)?.score === top;
+      setTimeout(() => celebrate({ winner }), 250);
+    } else if (msg.phase === 'results' && msg.roundScores) {
+      const sum = (id) => (msg.roundScores[id] || []).reduce((x, y) => x + y, 0);
+      const best = Math.max(...Object.keys(msg.roundScores).map(sum));
+      if (best > 0 && sum(msg.me) === best) setTimeout(miniCelebrate, 200);
+    }
+  }
 }
 
 function updateProgress() {
@@ -598,19 +615,67 @@ function finalView() {
   const sorted = [...s.players].sort((a, b) => b.score - a.score);
   const top = sorted[0]?.score ?? 0;
   const winners = sorted.filter((p) => p.score === top && top > 0);
-  const title = !winners.length ? 'Fin de la partida' : winners.length > 1 ? '¡Empate!' : `¡Ganó ${esc(winners[0].name)}!`;
+  const iWon = winners.some((p) => p.id === s.me);
+  const animKey = `${s.code}:${s.round}`;
+  const anim = ui.finalAnim !== animKey;
+  ui.finalAnim = animKey;
+
+  let title, subtitle;
+  if (!winners.length) {
+    title = 'Fin de la partida';
+    subtitle = 'Nadie sumó puntos… ¡revancha!';
+  } else if (winners.length > 1) {
+    title = iWon ? '¡Empate y ganaste!' : '¡Empate!';
+    subtitle = winners.map((w) => esc(w.name)).join(' y ') + ` con ${top} puntos`;
+  } else if (iWon) {
+    title = '¡GANASTE!';
+    subtitle = `${top} puntos. ¡La corona es tuya! 👑`;
+  } else {
+    title = `¡Ganó ${esc(winners[0].name)}!`;
+    subtitle = `con ${top} puntos`;
+  }
+
+  // podio: 2º - 1º - 3º
+  const medals = ['🥇', '🥈', '🥉'];
+  const podium = sorted.slice(0, 3);
+  const order = podium.length === 3 ? [1, 0, 2] : podium.length === 2 ? [1, 0] : [0];
+  const podiumHTML = winners.length
+    ? `<div class="podium ${anim ? 'anim' : ''}">${order
+        .map((i) => {
+          const p = podium[i];
+          const place = sorted.findIndex((x) => x.score === p.score); // empates comparten lugar
+          return `<div class="step step-${i + 1}" style="--d:${[0.9, 0.5, 0.2][i]}s">
+            <div class="who">${place === 0 ? '<span class="crown">👑</span>' : ''}${avatar(p.name)}<b>${esc(p.name)}</b><span>${p.score} pts</span></div>
+            <div class="block"><span>${medals[place] || ''}</span></div>
+          </div>`;
+        })
+        .join('')}</div>`
+    : '';
+  const rest = sorted.slice(3);
+
   return `
-    <p class="trophy">🏆</p>
-    <h1>${title}</h1>
-    <div class="card">${rankingHTML()}</div>
-    ${s.roundScores ? roundTableHTML() : ''}
-    ${
-      isHost()
-        ? `<div class="stack"><button class="big" data-act="start">Jugar otra vez</button>
-           <button class="sec" style="width:100%" data-act="lobby">Cambiar categorías o reglas</button></div>`
-        : `<p class="center muted">Esperando a <b>${esc(hostName())}</b>…</p>`
-    }
-    <div class="center" style="margin-top:12px"><button class="ghost" data-act="leave">Salir de la sala</button></div>`;
+    <div class="final ${anim ? 'anim' : ''}">
+      <div class="trophy-wrap"><div class="rays"></div><p class="trophy">🏆</p></div>
+      <h1 class="win-title">${title}</h1>
+      <p class="sub">${subtitle}</p>
+      ${podiumHTML}
+      ${
+        rest.length
+          ? `<div class="card"><ol class="ranking" start="4">${rest
+              .map((p, i) => `<li><span class="pos">${i + 4}</span>${avatar(p.name)}<span class="name">${esc(p.name)}</span><span class="score">${p.score}</span></li>`)
+              .join('')}</ol></div>`
+          : ''
+      }
+      <p class="center"><button class="sec small" data-act="party">🎉 ¡Más confeti!</button></p>
+      ${s.roundScores ? roundTableHTML() : ''}
+      ${
+        isHost()
+          ? `<div class="stack"><button class="big" data-act="start">Jugar otra vez</button>
+             <button class="sec" style="width:100%" data-act="lobby">Cambiar categorías o reglas</button></div>`
+          : `<p class="center muted">Esperando a <b>${esc(hostName())}</b>…</p>`
+      }
+      <div class="center" style="margin-top:12px"><button class="ghost" data-act="leave">Salir de la sala</button></div>
+    </div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -706,6 +771,10 @@ async function act(a, el) {
       if (confirm('¿Terminar la partida ahora?')) send({ type: 'end' });
       return;
     case 'lobby': return send({ type: 'lobby' });
+    case 'party': {
+      const r = el.getBoundingClientRect();
+      return burst(r.left + r.width / 2, r.top + r.height / 2, 90);
+    }
   }
 }
 

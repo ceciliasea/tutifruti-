@@ -25,23 +25,22 @@ export const DEFAULT_CONFIG = {
   rounds: 5,
 };
 
-// Diccionario: se carga una vez por isolate desde los assets estáticos.
-let DICT = null;
-let dictLoading = null;
-async function loadDict(env) {
-  if (DICT) return DICT;
-  if (!dictLoading) {
-    dictLoading = (async () => {
-      const res = await env.ASSETS.fetch('https://assets.local/data/palabras.txt');
-      if (!res.ok) throw new Error('No se pudo cargar el diccionario');
-      DICT = (await res.text()).split('\n');
-      return DICT;
-    })().catch((e) => {
-      dictLoading = null;
-      throw e;
-    });
-  }
-  return dictLoading;
+// Listas de verificación: se cargan una vez por isolate desde los assets estáticos.
+const LIST_FILES = { diccionario: 'palabras.txt', nombres: 'nombres.txt', lugares: 'lugares.txt' };
+const LISTS = {};
+const listLoading = {};
+async function loadList(env, kind) {
+  if (LISTS[kind]) return LISTS[kind];
+  listLoading[kind] ||= (async () => {
+    const res = await env.ASSETS.fetch(`https://assets.local/data/${LIST_FILES[kind]}`);
+    if (!res.ok) throw new Error(`No se pudo cargar ${LIST_FILES[kind]}`);
+    LISTS[kind] = (await res.text()).split('\n');
+    return LISTS[kind];
+  })().catch((e) => {
+    delete listLoading[kind];
+    throw e;
+  });
+  return listLoading[kind];
 }
 const randomId = () => crypto.randomUUID();
 
@@ -314,19 +313,19 @@ export class Room extends DurableObject {
   async goReview() {
     const s = this.s;
     if (s.phase !== 'stopping') return;
-    let dict = null;
-    const needsDict = s.roundCategories.some((c) => c.check === 'diccionario');
-    if (needsDict) {
-      try {
-        dict = await loadDict(this.env);
-      } catch (e) {
-        console.error(e);
-      }
-    }
+    const lists = {};
+    const kinds = new Set(s.roundCategories.map((c) => c.check).filter((k) => LIST_FILES[k]));
+    await Promise.all(
+      [...kinds].map((k) =>
+        loadList(this.env, k)
+          .then((l) => (lists[k] = l))
+          .catch((e) => console.error(e))
+      )
+    );
     s.checks = {};
     for (const id of Object.keys(s.players)) {
       const ans = s.answers[id] || [];
-      s.checks[id] = s.roundCategories.map((c, i) => checkAnswer(ans[i], s.letter, c.check, dict));
+      s.checks[id] = s.roundCategories.map((c, i) => checkAnswer(ans[i], s.letter, c.check, lists));
     }
     s.votes = {};
     s.phase = 'review';

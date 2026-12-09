@@ -3,3 +3,5 @@ node_modules/
 .dev.vars
 # Generado por `npm run build` a partir de an-array-of-spanish-words
 public/data/palabras.txt
+public/data/lugares.txt
+public/data/nombres.txt
