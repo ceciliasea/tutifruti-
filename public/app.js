@@ -567,7 +567,8 @@ function reviewView() {
               : votable && (yes || no)
                 ? `<span class="votes"><span class="count">👍${yes} 👎${no}</span></span>`
                 : '';
-          return `<div class="ans ${valid ? '' : 'invalid'}">
+          const needsMine = votable && id !== s.me && !mine;
+          return `<div class="ans ${valid ? '' : 'invalid'} ${needsMine ? 'pending' : ''}">
             <span class="who">${esc(playerName(id))}</span>
             <span class="word">${ans.trim() ? esc(ans) : '<span class="empty">—</span>'}</span>
             <span class="status ${st}">${STATUS_LABELS[st]}</span>
@@ -585,17 +586,30 @@ function reviewView() {
         s.stoppedBy ? `¡Basta! de ${esc(playerName(s.stoppedBy))}` : 'Se terminó el tiempo'
       }</div></div>
     </div>
-    <p class="legend">Votá las respuestas de los demás. Las <b>dudosas</b> (no aparecen en el diccionario) solo valen si la mayoría las aprueba;
-    el resto vale salvo que la mayoría la rechace. Las tachadas no suman.</p>
+    <p class="legend">Todos tienen que votar 👍 o 👎 cada respuesta de los demás. Las <b>dudosas</b> (no aparecen en el diccionario) solo valen si la mayoría las aprueba;
+    el resto vale salvo que la mayoría la rechace. Las tachadas no suman. Cuando votaron todos, los puntajes se confirman solos.</p>
     ${cats}
-    ${
-      isHost()
-        ? `<button class="big" data-act="confirm">Confirmar puntajes</button>`
-        : `<p class="center muted">Cuando estén listos, <b>${esc(hostName())}</b> confirma los puntajes.</p>`
-    }`;
+    <div class="vote-bar" id="vote-bar">${voteBarHTML()}</div>`;
 }
 
-// ----- Resultados -----
+function voteBarHTML() {
+  const s = ui.state;
+  const pending = s.pendingVotes || {};
+  const mineLeft = pending[s.me] || 0;
+  const status = s.players
+    .filter((p) => p.connected && p.id in pending)
+    .map((p) => `<span class="tag ${pending[p.id] ? '' : 'done'}">${esc(p.id === s.me ? 'Vos' : p.name)}: ${pending[p.id] ? `faltan ${pending[p.id]}` : '✓ listo'}</span>`)
+    .join('');
+  let main;
+  if (s.confirmAt) {
+    main = `<div class="confirming">¡Votaron todos! Confirmando puntajes en <span id="confirm-cd">${Math.max(1, Math.ceil((s.confirmAt - now()) / 1000))}</span>…</div>`;
+  } else if (mineLeft) {
+    main = `<button class="big" data-act="voteAll">👍 Aprobar todas las que me faltan (${mineLeft})</button>`;
+  } else {
+    main = `<div class="confirming muted">Ya votaste todo. Esperando a los demás…</div>`;
+  }
+  return `${main}<div class="vote-status">${status}</div>`;
+}
 
 function rankingHTML() {
   const s = ui.state;
@@ -798,7 +812,7 @@ async function act(a, el) {
       clearTimeout(ui.sendTimer);
       return send({ type: 'basta', answers: ui.answers });
     case 'vote': return send({ type: 'vote', target: el.dataset.t, ci: +el.dataset.c, value: +el.dataset.v });
-    case 'confirm': return send({ type: 'confirm' });
+    case 'voteAll': return send({ type: 'voteAll' });
     case 'next': return send({ type: 'next' });
     case 'end':
       if (confirm('¿Terminar la partida ahora?')) send({ type: 'end' });
@@ -818,6 +832,12 @@ function afterRender() {
   const s = ui.state;
   if (!s || ui.screen !== 'room') return;
   if (s.phase === 'spin' && s.spinning) startSpinAnim();
+  if (s.phase === 'review' && s.confirmAt) {
+    tick = setInterval(() => {
+      const el = document.getElementById('confirm-cd');
+      if (el) el.textContent = Math.max(1, Math.ceil((s.confirmAt - now()) / 1000));
+    }, 200);
+  }
   if (s.phase === 'playing') {
     tick = setInterval(() => {
       const t = now();

@@ -328,3 +328,16 @@ table.scores th { color: var(--bordo); font-family: var(--titulo); font-size: 0.
   .cat-row select { width: 112px; }
   .settings-grid { grid-template-columns: 1fr; }
 }
+
+/* votación obligatoria */
+.ans.pending { border: 2px dashed var(--bordo-claro); background: #fff8fb; }
+.vote-bar {
+  position: sticky; bottom: 0; z-index: 5;
+  background: rgba(253, 228, 236, 0.95); backdrop-filter: blur(6px);
+  margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--rosa-medio);
+}
+.vote-status { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; }
+.vote-status .tag { background: #fff; border: 1px solid var(--rosa-medio); }
+.vote-status .tag.done { background: #e3f3ea; color: var(--verde); border-color: #bfe3cd; }
+.confirming { text-align: center; font-family: var(--titulo); font-weight: 700; color: var(--bordo); font-size: 1.1rem; padding: 10px 0; }

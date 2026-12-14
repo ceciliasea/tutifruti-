@@ -10,7 +10,7 @@ Tutti Frutti multijugador (2 a 12 jugadores, cada uno desde su celular) sobre **
    Si la letra no le gusta, puede **volver a girar hasta 2 veces** por ronda (las descartadas no vuelven a salir en esa ronda).
    Una letra no se repite en la misma partida. El sorteo es uniforme entre las letras habilitadas (generador criptográfico).
 4. Todos completan las categorías. El primero que completa todo canta **¡Basta!** (o se termina el tiempo, si hay temporizador).
-5. **Revisión**: el servidor verifica cada palabra y los jugadores votan 👍/👎.
+5. **Revisión**: el servidor verifica cada palabra y **todos tienen que votar 👍/👎 cada respuesta de los demás** (hay un botón para aprobar de una vez todo lo que falta). Cuando votaron todos, los puntajes se confirman solos a los 3 segundos.
 6. Puntaje: **10** si nadie más la puso, **5** si está repetida, **20** si sos el único con respuesta válida en esa categoría, **0** si está vacía o no vale.
 
 ### Categorías por defecto

@@ -2,12 +2,14 @@ import { DurableObject } from 'cloudflare:workers';
 import { norm, checkAnswer } from './validate.js';
 
 const ALL_LETTERS = 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ'.split('');
+const VOTABLE = new Set(['ok', 'dudosa', 'libre']);
 const CHECKS = ['diccionario', 'nombres', 'lugares', 'libre'];
 const TIMERS = [0, 60, 90, 120, 180, 240];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const MAX_PLAYERS = 12;
 const STOP_GRACE_MS = 1500; // para recibir las últimas respuestas tras "¡Basta!"
 const COUNTDOWN_MS = 3000;
+const CONFIRM_GRACE_MS = 3000; // cuando todos votaron, se confirma solo después de esto
 const MAX_RESPINS = 2; // veces que se puede volver a girar por ronda // cuenta regresiva después de que sale la letra
 
 export const DEFAULT_CONFIG = {
@@ -181,6 +183,7 @@ export class Room extends DurableObject {
     server.addEventListener('error', onClose);
 
     server.send(JSON.stringify({ type: 'welcome', pid, code: this.s.code }));
+    if (this.s.phase === 'review') await this.updateAutoConfirm();
     await this.save();
     this.broadcast();
     return new Response(null, { status: 101, webSocket: client });
@@ -198,8 +201,10 @@ export class Room extends DurableObject {
         const next = this.s.order.find((id) => this.s.players[id]?.connected);
         if (next) this.s.hostId = next;
       }
-      this.save();
-      this.broadcast();
+      (this.s.phase === 'review' ? this.updateAutoConfirm() : Promise.resolve()).then(() => {
+        this.save();
+        this.broadcast();
+      });
     }
   }
 
@@ -252,6 +257,8 @@ export class Room extends DurableObject {
       votes: showAll ? s.votes : null,
       roundScores: s.roundScores,
       validity: s.validity || null,
+      confirmAt: s.confirmAt || 0,
+      pendingVotes: s.phase === 'review' ? this.pendingVotes() : null,
     };
   }
 
@@ -307,6 +314,12 @@ export class Room extends DurableObject {
       await this.doStop(null);
     } else if (s.phase === 'stopping' && now >= s.stopAt - 50) {
       await this.goReview();
+    } else if (s.phase === 'review' && s.confirmAt) {
+      if (now >= s.confirmAt - 50) {
+        this.confirmScores();
+        await this.save();
+        this.broadcast();
+      } else await this.setAlarmAt(s.confirmAt);
     } else if (s.phase === 'playing' && s.deadline) {
       await this.setAlarmAt(s.deadline);
     } else if (s.phase === 'stopping') {
@@ -343,6 +356,8 @@ export class Room extends DurableObject {
     }
     s.votes = {};
     s.phase = 'review';
+    s.confirmAt = 0;
+    await this.updateAutoConfirm();
     await this.save();
     this.broadcast();
   }
@@ -364,6 +379,52 @@ export class Room extends DurableObject {
     }
     if (st === 'dudosa') return yes > no && yes * 2 >= others;
     return !(no > yes && no * 2 > others);
+  }
+
+  /** cuántos votos le faltan a cada jugador conectado */
+  pendingVotes() {
+    const s = this.s;
+    const pending = {};
+    for (const voter of this.connectedIds()) {
+      let n = 0;
+      for (const [target, sts] of Object.entries(s.checks)) {
+        if (target === voter) continue;
+        sts.forEach((st, ci) => {
+          if (VOTABLE.has(st) && !s.votes[`${target}:${ci}`]?.[voter]) n++;
+        });
+      }
+      pending[voter] = n;
+    }
+    return pending;
+  }
+
+  /** si todos votaron todo, programa la confirmación automática; si no, la cancela */
+  async updateAutoConfirm() {
+    const s = this.s;
+    if (s.phase !== 'review') return;
+    const done = Object.values(this.pendingVotes()).every((n) => n === 0);
+    if (done) {
+      s.confirmAt = Date.now() + CONFIRM_GRACE_MS;
+      await this.setAlarmAt(s.confirmAt);
+    } else if (s.confirmAt) {
+      s.confirmAt = 0;
+      await this.setAlarmAt(0);
+    }
+  }
+
+  confirmScores() {
+    const s = this.s;
+    if (s.phase !== 'review') return;
+    const scores = this.computeScores();
+    for (const [id, arr] of Object.entries(scores)) {
+      if (s.players[id]) s.players[id].score += arr.reduce((a, b) => a + b, 0);
+    }
+    s.roundScores = scores;
+    s.validity = {};
+    for (const id of Object.keys(scores)) s.validity[id] = s.roundCategories.map((_, ci) => this.isValid(id, ci));
+    s.confirmAt = 0;
+    const lastRound = s.config.rounds > 0 && s.round >= s.config.rounds;
+    s.phase = lastRound || !this.availableLetters().length ? 'final' : 'results';
   }
 
   computeScores() {
@@ -528,25 +589,28 @@ export class Room extends DurableObject {
         if (s.phase !== 'review') return;
         const { target, ci, value } = msg;
         if (target === pid || !s.checks[target] || !(ci in s.checks[target])) return;
+        if (!VOTABLE.has(s.checks[target][ci])) return;
         const key = `${target}:${ci}`;
         s.votes[key] = s.votes[key] || {};
         if (value === 1 || value === -1) s.votes[key][pid] = value;
         else delete s.votes[key][pid];
+        await this.updateAutoConfirm();
         break;
       }
 
-      case 'confirm': {
-        host();
+      case 'voteAll': {
+        // 👍 a todo lo que este jugador todavía no votó
         if (s.phase !== 'review') return;
-        const scores = this.computeScores();
-        for (const [id, arr] of Object.entries(scores)) {
-          if (s.players[id]) s.players[id].score += arr.reduce((a, b) => a + b, 0);
+        for (const target of Object.keys(s.checks)) {
+          if (target === pid) continue;
+          s.checks[target].forEach((st, ci) => {
+            if (!VOTABLE.has(st)) return;
+            const key = `${target}:${ci}`;
+            s.votes[key] = s.votes[key] || {};
+            if (!s.votes[key][pid]) s.votes[key][pid] = 1;
+          });
         }
-        s.roundScores = scores;
-        s.validity = {};
-        for (const id of Object.keys(scores)) s.validity[id] = s.roundCategories.map((_, ci) => this.isValid(id, ci));
-        const lastRound = s.config.rounds > 0 && s.round >= s.config.rounds;
-        s.phase = lastRound || !this.availableLetters().length ? 'final' : 'results';
+        await this.updateAutoConfirm();
         break;
       }
 
