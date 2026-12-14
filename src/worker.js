@@ -7,7 +7,8 @@ const TIMERS = [0, 60, 90, 120, 180, 240];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const MAX_PLAYERS = 12;
 const STOP_GRACE_MS = 1500; // para recibir las últimas respuestas tras "¡Basta!"
-const COUNTDOWN_MS = 3000; // cuenta regresiva después de que sale la letra
+const COUNTDOWN_MS = 3000;
+const MAX_RESPINS = 2; // veces que se puede volver a girar por ronda // cuenta regresiva después de que sale la letra
 
 export const DEFAULT_CONFIG = {
   categories: [
@@ -43,6 +44,14 @@ async function loadList(env, kind) {
   return listLoading[kind];
 }
 const randomId = () => crypto.randomUUID();
+/** entero al azar en [0, n), con el generador criptográfico (sin sesgo de módulo) */
+function randInt(n) {
+  const limit = Math.floor(0x100000000 / n) * n;
+  const buf = new Uint32Array(1);
+  do crypto.getRandomValues(buf);
+  while (buf[0] >= limit);
+  return buf[0] % n;
+}
 
 // ---------------------------------------------------------------------------
 // Worker: API + archivos estáticos
@@ -227,6 +236,9 @@ export class Room extends DurableObject {
       round: s.round,
       spinnerId: s.spinnerId,
       spinning: s.spinning,
+      respins: s.respins || 0,
+      maxRespins: MAX_RESPINS,
+      rejected: s.rejected || [],
       letter: s.letter,
       usedLetters: s.usedLetters,
       startAt: s.startAt,
@@ -271,6 +283,8 @@ export class Room extends DurableObject {
     s.phase = 'spin';
     s.spinning = false;
     s.letter = null;
+    s.respins = 0;
+    s.rejected = [];
     s.answers = {};
     s.checks = {};
     s.votes = {};
@@ -447,14 +461,40 @@ export class Room extends DurableObject {
         if (s.phase !== 'spin' || !s.spinning) return;
         const canSpin = pid === s.spinnerId || (isHost && !s.players[s.spinnerId]?.connected);
         if (!canSpin) return;
-        const pool = this.availableLetters();
-        if (!pool.length) {
+        const all = this.availableLetters();
+        if (!all.length) {
           s.phase = 'final';
           break;
         }
-        s.letter = pool[Math.floor(Math.random() * pool.length)];
-        s.usedLetters.push(s.letter);
+        // las letras descartadas en esta ronda no vuelven a salir en el re-giro
+        const pool = all.filter((l) => !(s.rejected || []).includes(l));
+        const from = pool.length ? pool : all;
+        s.letter = from[randInt(from.length)];
         s.spinning = false;
+        s.phase = 'letter'; // quien giró decide: jugar con esta letra o volver a girar
+        break;
+      }
+
+      case 'respin': {
+        if (s.phase !== 'letter') return;
+        const canSpin = pid === s.spinnerId || (isHost && !s.players[s.spinnerId]?.connected);
+        if (!canSpin) return;
+        if ((s.respins || 0) >= MAX_RESPINS) throw new Error('Ya no quedan re-giros en esta ronda.');
+        const left = this.availableLetters().filter((l) => l !== s.letter && !(s.rejected || []).includes(l));
+        if (!left.length) throw new Error('No quedan otras letras para girar.');
+        s.rejected = [...(s.rejected || []), s.letter];
+        s.respins = (s.respins || 0) + 1;
+        s.letter = null;
+        s.phase = 'spin';
+        s.spinning = true; // arranca girando, solo falta pararla
+        break;
+      }
+
+      case 'accept': {
+        if (s.phase !== 'letter') return;
+        const canSpin = pid === s.spinnerId || (isHost && !s.players[s.spinnerId]?.connected);
+        if (!canSpin) return;
+        s.usedLetters.push(s.letter);
         s.phase = 'playing';
         s.startAt = Date.now() + COUNTDOWN_MS;
         s.deadline = s.config.timer ? s.startAt + s.config.timer * 1000 : 0;

@@ -267,7 +267,8 @@ function roomView() {
   let body = '';
   switch (s.phase) {
     case 'lobby': body = lobbyView(); break;
-    case 'spin': body = spinView(); break;
+    case 'spin':
+    case 'letter': body = spinView(); break;
     case 'playing':
     case 'stopping': body = playView(); break;
     case 'review': body = reviewView(); break;
@@ -386,10 +387,38 @@ function spinView() {
   const mine = s.spinnerId === s.me;
   const spinnerOff = !s.players.find((p) => p.id === s.spinnerId)?.connected;
   const canSpin = mine || (isHost() && spinnerOff);
-  const who = mine ? 'Te toca a <b>vos</b> girar la ruleta' : `Le toca girar a <b>${esc(playerName(s.spinnerId))}</b>`;
+  const spinner = esc(playerName(s.spinnerId));
+  const left = s.maxRespins - s.respins;
+  const rejectedLine = s.rejected.length ? `<p class="center legend">Descartadas en esta ronda: ${s.rejected.join(' · ')}</p>` : '';
+
+  // salió una letra: quien giró decide si juega con ella o vuelve a girar
+  if (s.phase === 'letter') {
+    const first = ui.lastLetterShown !== `${s.round}:${s.respins}:${s.letter}`;
+    ui.lastLetterShown = `${s.round}:${s.respins}:${s.letter}`;
+    return `
+      <p class="center muted" style="margin:0 0 6px">${roundLabel()}</p>
+      <div class="turn">${canSpin ? '¡Salió la letra!' : `A <b>${spinner}</b> le salió…`}</div>
+      <div class="wheel-wrap"><div class="wheel"><span class="wheel-letter ${first ? 'landed' : ''}">${esc(s.letter)}</span></div></div>
+      ${
+        canSpin
+          ? `<div class="stack">
+              <button class="big" data-act="accept">✓ ¡Jugamos con la ${esc(s.letter)}!</button>
+              <button class="sec" style="width:100%" data-act="respin" ${left > 0 ? '' : 'disabled'}>
+                ↻ No me gusta, volver a girar ${left > 0 ? `(${left === 1 ? 'queda 1' : `quedan ${left}`})` : '(no quedan más)'}
+              </button>
+            </div>`
+          : `<p class="center muted">Esperando que <b>${spinner}</b> decida si se queda con la ${esc(s.letter)}${
+              left > 0 ? ` o vuelve a girar (le ${left === 1 ? 'queda 1 re-giro' : `quedan ${left} re-giros`})` : ''
+            }…</p>`
+      }
+      ${rejectedLine}
+      ${usedLettersLine()}`;
+  }
+
+  const who = mine ? 'Te toca a <b>vos</b> girar la ruleta' : `Le toca girar a <b>${spinner}</b>`;
   return `
     <p class="center muted" style="margin:0 0 6px">${roundLabel()}</p>
-    <div class="turn">${who}</div>
+    <div class="turn">${s.respins ? `${mine ? 'Volvés' : 'Vuelve'} a girar <span class="muted">(re-giro ${s.respins} de ${s.maxRespins})</span>` : who}</div>
     <div class="wheel-wrap"><div class="wheel ${s.spinning ? 'spinning' : ''}"><span class="wheel-letter" id="wheel-letter">${s.spinning ? 'A' : '?'}</span></div></div>
     ${
       canSpin
@@ -399,6 +428,7 @@ function spinView() {
         : `<p class="center muted">${s.spinning ? '¡Girando! Esperá a que la pare…' : 'Esperando que gire…'}</p>`
     }
     ${spinnerOff && isHost() && !mine ? '<p class="center legend">Como no está conectado, podés girar vos.</p>' : ''}
+    ${rejectedLine}
     ${usedLettersLine()}`;
 }
 
@@ -410,7 +440,8 @@ function usedLettersLine() {
 function startSpinAnim() {
   const el = document.getElementById('wheel-letter');
   if (!el) return;
-  const pool = ALL_LETTERS.filter((l) => !ui.state.config.excluded.includes(l));
+  let pool = ALL_LETTERS.filter((l) => !ui.state.config.excluded.includes(l) && !ui.state.usedLetters.includes(l) && !ui.state.rejected.includes(l));
+  if (!pool.length) pool.push(...ALL_LETTERS);
   ui.spinAnim = setInterval(() => {
     el.textContent = pool[Math.floor(Math.random() * pool.length)];
   }, 70);
@@ -761,6 +792,8 @@ async function act(a, el) {
       return send({ type: 'start' });
     case 'spin': return send({ type: 'spin' });
     case 'stopSpin': return send({ type: 'stopSpin' });
+    case 'accept': return send({ type: 'accept' });
+    case 'respin': return send({ type: 'respin' });
     case 'basta':
       clearTimeout(ui.sendTimer);
       return send({ type: 'basta', answers: ui.answers });
