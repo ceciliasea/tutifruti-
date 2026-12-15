@@ -341,3 +341,18 @@ table.scores th { color: var(--bordo); font-family: var(--titulo); font-size: 0.
 .vote-status .tag { background: #fff; border: 1px solid var(--rosa-medio); }
 .vote-status .tag.done { background: #e3f3ea; color: var(--verde); border-color: #bfe3cd; }
 .confirming { text-align: center; font-family: var(--titulo); font-weight: 700; color: var(--bordo); font-size: 1.1rem; padding: 10px 0; }
+
+/* pestañas de inicio */
+.tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  background: var(--rosa-medio); border-radius: 999px; padding: 5px; margin-bottom: 14px;
+}
+.tabs button {
+  background: transparent; color: var(--bordo); box-shadow: none; border-radius: 999px;
+  padding: 11px 8px; font-size: 0.98rem; transition: background 0.2s, color 0.2s;
+}
+.tabs button:hover { background: rgba(255, 255, 255, 0.45); }
+.tabs button:active { transform: none; box-shadow: none; }
+.tabs button.on { background: var(--bordo); color: var(--rosa-claro); box-shadow: 0 3px 0 var(--bordo-oscuro); }
+.tab-panel { animation: fade-in 0.25s ease; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

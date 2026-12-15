@@ -132,6 +132,8 @@ function leave() {
   ui.state = null;
   ui.draft = null;
   history.replaceState(null, '', location.pathname);
+  ui.homeTab = null;
+  ui.joinCode = '';
   ui.screen = 'home';
   render();
 }
@@ -235,29 +237,40 @@ function render() {
 }
 
 function homeView() {
-  const params = new URLSearchParams(location.search);
-  const sala = (params.get('sala') || '').toUpperCase();
-  return `
-    <h1 class="logo"><span class="t1">Tutti</span> <span class="t2">Frutti</span></h1>
-    <p class="sub">El clásico de lápiz y papel, para jugar de a 2 o más desde el celu.</p>
-    <div class="card stack">
+  const sala = (new URLSearchParams(location.search).get('sala') || '').toUpperCase();
+  // si el link trae código de sala, abre en "Unirse"; si no, en "Nueva partida"
+  const tab = (ui.homeTab ||= sala ? 'join' : 'create');
+  ui.joinCode ??= sala;
+  const nameField = `
       <div>
         <label for="name">Tu nombre</label>
         <input type="text" id="name" maxlength="20" autocomplete="nickname" placeholder="¿Cómo te llamás?" value="${esc(ui.name)}" />
-      </div>
-      <button class="big" data-act="create">Crear sala nueva</button>
-      <div class="divider">o unite a una sala</div>
-      <div class="row">
-        <input type="text" id="code" class="code-input grow" maxlength="4" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters" value="${esc(sala)}" />
-        <button class="sec" data-act="join">Unirme</button>
-      </div>
+      </div>`;
+  const panel =
+    tab === 'create'
+      ? `${nameField}
+         <p class="legend" style="margin:0">Creás una sala y después compartís el código o el link con quienes quieras.</p>
+         <button class="big" data-act="create">Crear partida</button>`
+      : `${nameField}
+         <div>
+           <label for="code">Código de la sala</label>
+           <input type="text" id="code" class="code-input" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" value="${esc(ui.joinCode)}" />
+         </div>
+         <button class="big" data-act="join">Unirme a la partida</button>`;
+  return `
+    <h1 class="logo"><span class="t1">Tutti</span> <span class="t2">Frutti</span></h1>
+    <p class="sub">El clásico de lápiz y papel, para jugar de a 2 o más desde el celu.</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-create" aria-selected="${tab === 'create'}" class="${tab === 'create' ? 'on' : ''}" data-act="tab" data-tab="create">✨ Nueva partida</button>
+      <button role="tab" id="tab-join" aria-selected="${tab === 'join'}" class="${tab === 'join' ? 'on' : ''}" data-act="tab" data-tab="join">🔑 Unirse a partida</button>
     </div>
+    <div class="card stack tab-panel" role="tabpanel">${panel}</div>
     <div class="card">
       <h3>¿Cómo se juega?</h3>
-      <p class="muted" style="margin:0">Cada ronda, a quien le toca gira la ruleta y la para: sale una letra.
-      Todos completan las categorías con palabras que empiecen con esa letra. El primero que termina canta <b>¡Basta!</b>
-      Las palabras se verifican con un diccionario y las dudosas se votan.
-      <br/><b>10</b> puntos si nadie más la puso, <b>5</b> si está repetida y <b>20</b> si sos el único que completó esa categoría.</p>
+      <p class="muted" style="margin:0">Cada ronda, a quien le toca gira la ruleta y la para: sale una letra
+      (si no le gusta, puede volver a girar hasta 2 veces). Todos completan las categorías con palabras que empiecen con esa letra
+      y el primero que termina canta <b>¡Basta!</b> Las palabras se verifican con un diccionario y todos votan 👍 o 👎.
+      <br/><b>10</b> puntos si nadie más la puso, <b>5</b> si está repetida y <b>20</b> si sos el único con respuesta en esa categoría.</p>
     </div>`;
 }
 
@@ -758,14 +771,24 @@ function bind() {
 
   const name = document.getElementById('name');
   const code = document.getElementById('code');
-  name?.addEventListener('keydown', (e) => e.key === 'Enter' && (code?.value ? joinRoom(code.value) : createRoom()));
+  name?.addEventListener('input', () => (ui.name = name.value.trim().slice(0, 20)));
+  name?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    if (ui.homeTab === 'join') code?.value.length === 4 ? joinRoom(code.value) : code?.focus();
+    else createRoom();
+  });
   code?.addEventListener('keydown', (e) => e.key === 'Enter' && joinRoom(code.value));
-  code?.addEventListener('input', () => (code.value = code.value.toUpperCase().replace(/[^A-Z]/g, '')));
+  code?.addEventListener('input', () => (ui.joinCode = code.value = code.value.toUpperCase().replace(/[^A-Z]/g, '')));
 }
 
 async function act(a, el) {
   switch (a) {
     case 'create': return createRoom();
+    case 'tab':
+      ui.homeTab = el.dataset.tab;
+      render();
+      document.getElementById(ui.homeTab === 'join' && ui.name ? 'code' : 'name')?.focus();
+      return;
     case 'join': return joinRoom(document.getElementById('code').value);
     case 'leave': return leave();
     case 'share': {
